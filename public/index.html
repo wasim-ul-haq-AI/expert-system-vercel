@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Movie Expert System</title>
+<style>
+  :root{--bg:#f6f7fb;--card:#fff;--ink:#1b1f3b;--mute:#5b6078;--line:#e3e5ef;--accent:#e4572e;--soft:#fdeee9}
+  @media (prefers-color-scheme:dark){:root{--bg:#12142a;--card:#1b1f3b;--ink:#f2f3fa;--mute:#a8acc6;--line:#2e3560;--accent:#ff7a52;--soft:#2b2340}}
+  *{box-sizing:border-box} body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,Segoe UI,Roboto,sans-serif}
+  main{max-width:900px;margin:0 auto;padding:28px 16px 60px} h1{margin:0 0 4px;font-size:1.8rem}
+  .sub{color:var(--mute);margin:0 0 20px}
+  .grid{display:grid;grid-template-columns:1fr 1.3fr;gap:16px} @media(max-width:760px){.grid{grid-template-columns:1fr}}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px}
+  label{display:block;font-size:.9rem;color:var(--mute);margin:12px 0 4px}
+  input,select{width:100%;font:inherit;padding:9px 10px;border-radius:9px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
+  .chips{display:flex;flex-wrap:wrap;gap:6px}
+  .chips label{display:inline-flex;gap:6px;align-items:center;margin:0;padding:5px 10px;border:1px solid var(--line);border-radius:999px;color:var(--ink);cursor:pointer;font-size:.88rem}
+  .chips input{width:auto} .chips label:has(input:checked){background:var(--soft);border-color:var(--accent)}
+  button{margin-top:16px;width:100%;background:var(--accent);color:#fff;border:0;border-radius:10px;padding:12px;font:inherit;font-weight:600;cursor:pointer}
+  h2{font-size:1.05rem;margin:0 0 10px} h3{font-size:.95rem;margin:18px 0 8px;color:var(--mute)}
+  ol{margin:0;padding-left:20px} li{margin-bottom:8px} small{color:var(--mute)}
+  .rule{font-size:.9rem;border-top:1px solid var(--line);padding:8px 0} .rule b{color:var(--accent)} .rule code{font-size:.85rem}
+  .tag{display:inline-block;background:var(--soft);color:var(--accent);border-radius:999px;padding:2px 10px;font-size:.85rem;margin:0 6px 6px 0}
+  .err{background:#fdecea;color:#b42318;padding:10px;border-radius:9px;margin-bottom:12px}
+</style>
+</head>
+<body>
+<main>
+  <h1>Movie Expert System</h1>
+  <p class="sub">A rule-based (KRR) recommender for new users. Answer a few questions and see which rules fire.</p>
+  <div class="grid">
+    <form class="card" id="form">
+      <label for="age">Your age</label><input id="age" type="number" min="1" max="110" value="25">
+      <label for="rc">Movies you have rated so far</label><input id="rc" type="number" min="0" max="500" value="0">
+      <label>Genres you like</label><div class="chips" id="genres"></div>
+      <label for="mood">Mood</label>
+      <select id="mood"><option value="">none</option><option>happy</option><option>excited</option><option>relaxed</option><option>thrilled</option></select>
+      <label class="chips" style="border:0;padding:0;margin-top:12px"><span style="display:inline-flex;gap:6px;align-items:center;border:1px solid var(--line);border-radius:999px;padding:5px 10px"><input type="checkbox" id="fam" style="width:auto"> Family-friendly only</span></label>
+      <button type="submit">Recommend</button>
+    </form>
+    <section class="card" id="out"><h2>Your results</h2><small>Fill in the form and press Recommend.</small></section>
+  </div>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+fetch('/api/recommend').then(r => r.json()).then(d => {
+  $('genres').innerHTML = d.genres.map(g => `<label><input type="checkbox" value="${esc(g)}">${esc(g)}</label>`).join('');
+});
+$('form').onsubmit = async e => {
+  e.preventDefault();
+  const body = {age: +$('age').value, ratings_count: +$('rc').value, mood: $('mood').value, wants_family: $('fam').checked,
+                liked_genres: [...document.querySelectorAll('#genres input:checked')].map(i => i.value)};
+  try {
+    const r = await fetch('/api/recommend', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(body)});
+    const d = await r.json(); if (!r.ok) throw new Error(d.error || 'Something went wrong');
+    const c = d.conclusions;
+    $('out').innerHTML = `<h2>Top picks</h2><ol>${d.picks.map(p => `<li><b>${esc(p.title)}</b><br><small>${esc(p.why)}</small></li>`).join('')}</ol>
+      ${d.blocked ? `<small>${d.blocked} movies hidden because they are not family-friendly.</small>` : ''}
+      <h3>What the system concluded</h3>${Object.entries(c).map(([k,v]) => `<span class="tag">${esc(k)}: ${esc(Array.isArray(v) ? v.join(', ') : v)}</span>`).join('')}
+      <h3>Rules that fired (in order)</h3>${d.fired.map((f,i) => `<div class="rule"><b>${i+1}. ${esc(f.rule)}</b> <code>${esc(f.text)}</code><br><small>because ${esc(f.why)}</small></div>`).join('')}`;
+  } catch (err) { $('out').innerHTML = `<div class="err">${esc(err.message)}</div>`; }
+};
+</script>
+</body>
+</html>
